@@ -51,3 +51,36 @@ module parity_gen(data_in,data_sel,parity_out);
         endcase
     end
 endmodule
+
+module piso(clk,reset,baud_out,data_in,shift_reg,send,serial_out)
+    input clk,reset,baud_out;
+    input [7:0] data_in;
+    reg[7:0] shift_Reg;
+    input send;
+    output reg serial_out;
+    reg[3:0]bit_count;
+    always @(posedge clk or posedge reset)
+    begin
+        if (reset)
+            begin
+                bit_count<=4'b0;
+                serial_out<=1'b1;
+                shift_reg<=8'b0;
+            end
+        else if(send)
+            begin
+                shift_reg<=data_in;
+                bit_count<=4'b0;
+            end
+        else if(baud_out && bit_count<8)
+                    begin
+                        serial_out<=shift_reg[0];
+                        shift_reg <= shift_reg>> 1;
+                        bit_count<=bit_count+1;
+                    end
+        else if(bit_count==8)
+            begin 
+                serial_out<=1'b1; //stop bit
+            end
+    end
+endmodule
