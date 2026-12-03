@@ -2,7 +2,7 @@
 
 A configurable UART serial transmitter built by **Laksh Ambani** as a solo RTL project. It combines a baud-rate generator, parity generator, parallel-in serial-out (PISO) register, and a finite-state machine to send an 8-bit byte over a single transmit line.
 
-The project builds on my earlier single-cycle RISC-V processor work, with a focus on serial communication, modular RTL, clock enables, and self-checking verification as preparation for design verification work.
+The project builds on my earlier single-cycle RISC-V processor work, with a focus on serial communication, modular RTL, clock enables, and waveform-based simulation.
 
 ## Features
 
@@ -13,16 +13,16 @@ The project builds on my earlier single-cycle RISC-V processor work, with a focu
 - `busy` status and a one-clock `done` pulse after the complete stop interval.
 - Data, baud selection, and parity configuration captured when a request is accepted.
 - Active-high asynchronous reset, including transmission abort.
-- A self-checking Icarus Verilog testbench with optional GTKWave output.
+- A simple stimulus testbench for Icarus Verilog and GTKWave.
 
-**Scope:** UART transmission only. A receiver, FIFO, and board-specific FPGA constraints are not included. Simulation has passed; physical FPGA operation has not been validated.
+**Scope:** UART transmission only. A receiver, FIFO, and board-specific FPGA constraints are not included. Physical FPGA operation has not been validated.
 
 ## Repository contents
 
 | File | Purpose |
 | --- | --- |
 | [`main.v`](main.v) | `baudgen`, `parity_gen`, `piso`, and the `uart_tx` top-level FSM |
-| [`tb_uart_tx.v`](tb_uart_tx.v) | Self-checking simulation and optional VCD generation |
+| [`tb_uart_tx.v`](tb_uart_tx.v) | Clock, reset, three example transmissions, and VCD generation |
 | [`README.md`](README.md) | Architecture, interface, configuration, and simulation guide |
 
 ## Architecture
@@ -134,48 +134,36 @@ The default configuration sends 8N1 with `data_sel = 00`; use `01` for 8E1 or `1
 
 ## Run the simulation
 
-Install Icarus Verilog (`iverilog` and `vvp`) and optionally GTKWave. From the repository directory:
+Install Icarus Verilog (`iverilog` and `vvp`) and GTKWave. From the repository directory:
 
 ```sh
 git clone https://github.com/Lakshhjain/uart.git
 cd uart
-iverilog -g2012 -Wall -s tb_uart_tx -o uart_tx_sim main.v tb_uart_tx.v
+iverilog -Wall -s tb_uart_tx -o uart_tx_sim main.v tb_uart_tx.v
 vvp uart_tx_sim
-```
-
-The design uses Verilog RTL; `-g2012` also enables the testbench's diagnostic system tasks. A successful run prints:
-
-```text
-PASS: 69 checked frames, 1024 parity cases, all baud/parity modes, busy requests, held send, input latching, reset in every active state, and consecutive requests.
-```
-
-Any mismatch or timeout calls `$fatal`. To record a waveform:
-
-```sh
-vvp uart_tx_sim +dump
 gtkwave uart_tx.vcd
 ```
 
-Waveform generation is optional because checking every frame at the real 50 MHz clock creates a larger trace. Useful signals are `tx`, `busy`, `done`, `dut.state`, `dut.baud_tick`, `dut.bit_count`, and `dut.serializer.shift_reg`.
+The testbench applies reset, sends `8'h96` three times at 57,600 baud, and writes `uart_tx.vcd` automatically. It does not print a pass/fail result; inspect the waveform in GTKWave.
 
-### Verification coverage
+### What to look for in GTKWave
 
-- All four baud selections combined with all four parity selectors.
-- Payloads `00`, `FF`, `A5`, and `01` for every configuration.
-- Every system-clock sample of each checked frame, including exact bit lengths, LSB-first order, parity, and the full stop interval.
-- All 256 bytes across all four parity selectors: 1,024 combinational parity checks.
-- Input/configuration changes during a frame, requests while busy, held requests, and one-cycle completion pulses.
-- Asynchronous reset during start, data, parity, and stop, followed by successful transmission.
-- A new request accepted on the clock immediately after the previous frame completes.
+Add `send`, `data_sel`, `tx`, `busy`, and `done`. Each frame starts with a low start bit, then sends `0 1 1 0 1 0 0 1` (least significant bit first), and ends with a high stop bit.
 
-These are simulation results, not a claim of formal verification, synthesis timing closure, or hardware testing.
+| Frame | Mode | Parity bit before the stop bit |
+| --- | --- | --- |
+| 1 | None | No parity bit |
+| 2 | Even | `0` |
+| 3 | Odd | `1` |
+
+At the 50 MHz simulation clock each bit lasts 17.36 µs. `busy` stays high throughout the frame, and `done` pulses for one clock after the stop bit.
 
 ## Learning outcomes and future work
 
-This project connects FSM design, counters, nonblocking sequential assignments, combinational logic, serial framing, and testbench checking in a complete transmitter. Completing the top level also resolves the earlier PISO draft's syntax and signal-name issues and separates serialization from frame control.
+This project connects FSM design, counters, nonblocking sequential assignments, combinational logic, serial framing, and waveform inspection in a complete transmitter. Completing the top level also resolves the earlier PISO draft's syntax and signal-name issues and separates serialization from frame control.
 
 Possible extensions include a UART receiver with oversampling, a transmit FIFO, SystemVerilog assertions and functional coverage, automated regression runs, and FPGA loopback testing with a USB-to-UART adapter.
 
 ## Author
 
-**Laksh Ambani** � [GitHub](https://github.com/Lakshhjain) � [work.lakshh@gmail.com](mailto:work.lakshh@gmail.com)
+**Laksh Ambani** · [GitHub](https://github.com/Lakshhjain) · [work.lakshh@gmail.com](mailto:work.lakshh@gmail.com)
